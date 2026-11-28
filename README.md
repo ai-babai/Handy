@@ -7,8 +7,9 @@
 > Settings. Choose **GigaAM Multilingual v2 (Experimental)** to download Q8_0.
 > Auto runs the model directly without a language hint or a separate language
 > detector. A language selection sends one of the 21 supported hints.
-> In mixed-language speech the model can omit words or a language span,
-> including in long recordings split into chunks.
+> Handy splits long GigaAM v2 recordings at pauses when **Long-form chunking**
+> is enabled. The model can still omit words or a language span in mixed-language
+> audio, including short clips. This preview is intended for short dictation.
 > The preview uses manual installation and updates. macOS bundles are ad-hoc
 > signed and Windows installers are unsigned.
 

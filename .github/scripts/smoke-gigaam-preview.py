@@ -55,6 +55,29 @@ def install(package, config, scratch):
     return [binary], Path(os.environ["APPDATA"])
 
 
+def command_json(stdout, expected_type):
+    # Some desktop launchers forward diagnostics to stdout as well as stderr.
+    decoder = json.JSONDecoder()
+    documents = []
+    for start in re.finditer(r"(?m)^[{\[]", stdout):
+        remainder = stdout[start.start():]
+        try:
+            document, end = decoder.raw_decode(remainder)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(document, expected_type) and not remainder[end:].split("\n", 1)[0].strip():
+            documents.append(document)
+    document, = documents
+    return document
+
+
+def captured_log(evidence, label):
+    return "\n".join(
+        (evidence / f"{label}.{stream}.txt").read_text(encoding="utf-8")
+        for stream in ("stdout", "stderr")
+    )
+
+
 def invoke(binary, label, evidence, *args, as_json=False):
     result = subprocess.run(
         [*binary, *args], capture_output=True, encoding="utf-8", errors="replace", timeout=900,
@@ -66,7 +89,8 @@ def invoke(binary, label, evidence, *args, as_json=False):
         print(result.stdout)
         result.check_returncode()
     if as_json:
-        return json.loads(result.stdout)
+        expected_type = list if "--list-models" in args else dict
+        return command_json(result.stdout, expected_type)
 
 
 def check_long_form(binary, model_id, settings, scratch, evidence):
@@ -92,7 +116,7 @@ def check_long_form(binary, model_id, settings, scratch, evidence):
     )
     text = result["text"].casefold()
     assert result["audio_secs"] > 120, result
-    log = (evidence / "mixed-long.stderr.txt").read_text(encoding="utf-8")
+    log = captured_log(evidence, "mixed-long")
     chunks = re.search(r"Decoded ([\d.]+)s of audio in (\d+) chunks", log)
     assert chunks and int(chunks[2]) >= 4, log
     russian_hits = text.count("обязательств")
@@ -101,6 +125,20 @@ def check_long_form(binary, model_id, settings, scratch, evidence):
         f"Long-form Auto: {chunks[1]}s in {chunks[2]} chunks, "
         f"Russian anchor {russian_hits}/10, English tail present: {english_tail}."
     )
+
+    saved["settings"]["long_form_chunking"] = False
+    settings.write_text(json.dumps(saved), encoding="utf-8")
+    whole = invoke(
+        binary, "mixed-whole", evidence,
+        "--transcribe-file", mixed, "--model", model_id, "--json",
+        as_json=True,
+    )
+    assert whole["audio_secs"] == result["audio_secs"]
+    assert not re.search(
+        r"Decoded [\d.]+s of audio in \d+ chunks", captured_log(evidence, "mixed-whole"),
+    )
+    whole_tail = "country" in whole["text"].casefold()[-240:]
+    print(f"Long-form chunking disabled: English tail present: {whole_tail}.")
 
 
 def main(package_dir, evidence):
@@ -161,7 +199,7 @@ def main(package_dir, evidence):
             assert result["model"] == model_id and result["bound_backend"]
             text = result["text"].casefold()
             assert sum(word in text for word in expected_words) >= 2, result
-            logger = (evidence / f"{language}.stderr.txt").read_text(encoding="utf-8")
+            logger = captured_log(evidence, language)
             hint = "None" if language == "auto" else f'Some("{language}")'
             assert re.search(rf"transcribe-cpp run: .*language={re.escape(hint)}[, ]", logger), logger
             print(f"{platform.platform()} {language}: {result['text']}")

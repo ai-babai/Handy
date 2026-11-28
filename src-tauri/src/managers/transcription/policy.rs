@@ -18,7 +18,9 @@ impl ModelTraits {
     pub fn of(info: &LoadedInfo) -> Self {
         Self {
             streaming: info.capabilities.supports_streaming,
-            long_form: info.supports_long_form,
+            // GigaAM v2 has internal encoder windows, but its long-file
+            // output loses words. Let Handy split this variant at pauses.
+            long_form: info.supports_long_form && info.variant != "gigaam-multilingual-v2-e2e-rnnt",
         }
     }
 }
