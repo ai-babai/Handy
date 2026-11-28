@@ -860,7 +860,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Verify and transcribe using the installed package
-        run: python .github/scripts/smoke-gigaam-preview.py preview-package smoke-evidence
+        run: python -X utf8 .github/scripts/smoke-gigaam-preview.py preview-package smoke-evidence
       - uses: actions/upload-artifact@v7
         if: always()
         with:
