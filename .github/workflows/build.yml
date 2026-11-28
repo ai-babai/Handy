@@ -82,9 +82,11 @@ jobs:
         run: |
           VERSION=$(grep -o '"version": "[^"]*"' src-tauri/tauri.conf.json | cut -d'"' -f4)
           echo "Application version from tauri.conf.json: $VERSION"
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          echo "product-name=$(jq -r .productName src-tauri/tauri.conf.json)" >> "$GITHUB_OUTPUT"
-          echo "binary-name=$(jq -r '.mainBinaryName // "handy"' src-tauri/tauri.conf.json)" >> "$GITHUB_OUTPUT"
+          {
+            echo "version=$VERSION"
+            echo "product-name=$(jq -r .productName src-tauri/tauri.conf.json)"
+            echo "binary-name=$(jq -r '.mainBinaryName // "handy"' src-tauri/tauri.conf.json)"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Determine build profile
         id: build-profile
@@ -393,7 +395,7 @@ jobs:
           bun run build
           (
             cd src-tauri
-            if [ "$PROFILE" = "release" ]; then cargo build --release; else cargo build; fi
+            if [ "$PROFILE" = "release" ]; then cargo build --release --locked; else cargo build --locked; fi
           )
           # The install manifest sits next to libtranscribe in <crate-out>/lib.
           # Pick the newest match in case a stale build dir lingers in the cache.
@@ -441,7 +443,17 @@ jobs:
           chmod +x "$tools_dir/linuxdeploy-${arch}.AppImage"
           "$tools_dir/linuxdeploy-${arch}.AppImage" --appimage-extract-and-run --version
 
+      - name: Build preview with Tauri
+        if: ${{ !inputs.sign-binaries && inputs.release-id == '' }}
+        shell: bash
+        env:
+          BUILD_ARGS: ${{ inputs.build-args }}
+        run: |
+          read -r -a args <<< "$BUILD_ARGS"
+          bun run tauri build "${args[@]}"
+
       - name: Build with Tauri
+        if: inputs.sign-binaries || inputs.release-id != ''
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

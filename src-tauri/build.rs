@@ -16,7 +16,9 @@ fn main() {
     // (Windows resolves DLLs from the exe directory, so it needs no rpath;
     // macOS links transcribe-cpp statically via the `metal` feature.)
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("linux") {
-        println!("cargo:rustc-link-arg=-Wl,-rpath,$ORIGIN/../lib/Handy GigaAM Preview:$ORIGIN/../lib");
+        println!(
+            "cargo:rustc-link-arg=-Wl,-rpath,$ORIGIN/../lib/Handy GigaAM Preview:$ORIGIN/../lib"
+        );
     }
 
     // CPAL (handy-recorder's and rodio's) links two CoreAudio functions that
