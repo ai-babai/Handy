@@ -527,7 +527,7 @@ jobs:
           name: ${{ inputs.asset-prefix }}-${{ inputs.target }}
           path: |
             src-tauri/target/${{ inputs.target }}/${{ steps.build-profile.outputs.profile }}/bundle/dmg/*.dmg
-            src-tauri/target/${{ inputs.target }}/${{ steps.build-profile.outputs.profile }}/bundle/macos/*.app
+            ${{ inputs.sign-binaries && format('src-tauri/target/{0}/{1}/bundle/macos/*.app', inputs.target, steps.build-profile.outputs.profile) || '' }}
           if-no-files-found: error
           retention-days: 30
 
