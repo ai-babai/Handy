@@ -386,7 +386,7 @@ jobs:
       # reuses this compile incrementally. build.rs stages the runtime and
       # dlopen'd modules into transcribe-libs/, which tauri.conf.json includes.
       - name: Pre-build and locate transcribe-cpp backend libs (Linux)
-        if: contains(inputs.platform, 'ubuntu')
+        if: contains(inputs.platform, 'ubuntu') && (inputs.sign-binaries || contains(inputs.build-args, 'appimage'))
         shell: bash
         run: |
           set -euo pipefail
