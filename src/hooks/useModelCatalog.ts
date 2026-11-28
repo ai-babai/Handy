@@ -25,6 +25,12 @@ export const useModelCatalog = (languages: string[]) => {
     const map = new Map<string, ModelInfo>();
     for (const info of infos) {
       const repo = repoIdOf(info);
+      // Onboarding offers the default preview quant. Settings lists all variants.
+      if (
+        repo === GIGAAM_PREVIEW.repository &&
+        info.filename !== GIGAAM_PREVIEW.files[GIGAAM_PREVIEW.quant].filename
+      )
+        continue;
       if (repo && !info.is_custom && !map.has(repo)) map.set(repo, info);
     }
     return map;

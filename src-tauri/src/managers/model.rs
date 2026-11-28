@@ -198,7 +198,7 @@ impl ModelDescriptor {
             }
             _ => self.id.clone(),
         };
-        let name = if is_default {
+        let name = if is_default && !crate::catalog::is_gigaam_preview(&self.source) {
             self.name.clone()
         } else {
             format!(
@@ -1113,8 +1113,8 @@ impl ModelManager {
         list
     }
 
-    /// Seed every bundled catalog default into the registry (additive).
-    /// Alternate quants are discovered from disk instead.
+    /// Seed every bundled catalog default and the downloadable preview quants.
+    /// Other alternate quants are discovered from disk.
     ///
     /// Catalog (`.gguf`, `HuggingFace`) and legacy (`.bin`/ONNX, `Url`) entries
     /// stay SEPARATE — different files, ids, and runtimes. Nothing is merged or
@@ -1124,10 +1124,20 @@ impl ModelManager {
     fn seed_catalog_models(available_models: &mut HashMap<String, ModelInfo>) {
         use std::collections::hash_map::Entry;
         let mut added = 0usize;
+        let status = DiskStatus::default();
         for desc in crate::catalog::CATALOG.iter() {
             if let Entry::Vacant(slot) = available_models.entry(desc.id.clone()) {
-                slot.insert(desc.to_model_info(&DiskStatus::default()));
+                slot.insert(desc.to_model_info(&status));
                 added += 1;
+            }
+            if crate::catalog::is_gigaam_preview(&desc.source) {
+                for file in &desc.files {
+                    let info = desc.to_model_info_for_file(file, &status);
+                    if let Entry::Vacant(slot) = available_models.entry(info.id.clone()) {
+                        slot.insert(info);
+                        added += 1;
+                    }
+                }
             }
         }
         info!("Seeded {} catalog model(s) into the registry", added);
@@ -1329,10 +1339,7 @@ impl ModelManager {
                     || local_path.exists();
                 model.is_downloading = false;
                 model.partial_size = partial_path.metadata().map(|m| m.len()).unwrap_or(0);
-                // Alternate-quant entries exist only because their file was
-                // discovered on disk — the catalog offers just the default
-                // quant, so they are never presented for download. When the
-                // file is gone, the entry goes with it.
+                // Discovery-only entries disappear when their file is gone.
                 if !model.is_downloaded
                     && !downloading_ids.contains(&model.id)
                     && Self::disappears_when_missing(model)
@@ -1372,22 +1379,23 @@ impl ModelManager {
         Ok(())
     }
 
-    /// Whether `filename` is a catalog-listed quant of `repo_id` other than
-    /// the default — the only quant the catalog seeds and offers for download.
-    fn is_catalog_alternate_quant(repo_id: &str, filename: &str) -> bool {
+    /// An alternate catalog quant that Handy only offers after finding it on disk.
+    fn is_discovery_only_quant(repo_id: &str, filename: &str) -> bool {
         crate::catalog::file_in_catalog(filename, Some(repo_id)).is_some_and(|(desc, file)| {
-            desc.default_file()
-                .is_some_and(|d| d.filename != file.filename)
+            !crate::catalog::is_gigaam_preview(&desc.source)
+                && desc
+                    .default_file()
+                    .is_some_and(|default| default.filename != file.filename)
         })
     }
 
     /// Entries discovered exclusively from disk should disappear with their
-    /// files. Catalog defaults remain so the UI can offer them for download.
+    /// files. Downloadable catalog entries stay in the picker.
     fn disappears_when_missing(model: &ModelInfo) -> bool {
         model.is_custom
             || match &model.source {
                 ModelSource::HuggingFace { repo_id, .. } => {
-                    Self::is_catalog_alternate_quant(repo_id, &model.filename)
+                    Self::is_discovery_only_quant(repo_id, &model.filename)
                 }
                 _ => false,
             }
@@ -2430,8 +2438,8 @@ impl ModelManager {
                     model_id
                 );
             }
-            // Alternate quants exist only while their files are on disk.
-            if Self::is_catalog_alternate_quant(repo_id, &model_info.filename) {
+            // Discovery-only quants exist only while their files are on disk.
+            if Self::is_discovery_only_quant(repo_id, &model_info.filename) {
                 self.available_models.lock().unwrap().remove(model_id);
             }
             self.update_download_status()?;

@@ -4,7 +4,9 @@
 > Linux x64 and Windows x64 installers are available as
 > [GitHub Actions artifacts](https://github.com/ai-babai/Handy/actions/workflows/gigaam-preview.yml).
 > On first launch, open **Show all** on the model step, or open **Models** in
-> Settings. Choose **GigaAM Multilingual v2 (Experimental)** to download Q8_0.
+> Settings. **GigaAM Multilingual v2 (Experimental)** defaults to Q8_0. The
+> Experimental list in Settings also offers Q4_K_M, F16 and F32. Selecting one
+> downloads just that format. Switch between downloaded formats in the model picker.
 > Auto runs the model directly without a language hint or a separate language
 > detector. A language selection sends one of the 21 supported hints.
 > Handy splits long GigaAM v2 recordings at pauses when **Long-form chunking**

@@ -3,7 +3,7 @@
   "name": "GigaAM Multilingual v2 (Experimental)",
   "description": "On-device multilingual speech recognition with Auto and 21 language hints.",
   "repository": "ai-babai/gigaam-multilingual-v2-gguf",
-  "revision": "5a036812b9263d9206dcea6d37ca0c4524df1888",
+  "revision": "816b55e93e9c27723a541bfc65e7b52eec7a5dfa",
   "family": "gigaam",
   "languages": [
     "ru",
@@ -41,6 +41,21 @@
       "filename": "gigaam-multilingual-v2-e2e-rnnt-Q8_0.gguf",
       "size": 833516640,
       "sha256": "c94f7a8c89cd168deb9b29bdd53a8577142faecbc522cedf8bf7a117d85ad34e"
+    },
+    "Q4_K_M": {
+      "filename": "gigaam-multilingual-v2-e2e-rnnt-Q4_K_M.gguf",
+      "size": 466351200,
+      "sha256": "712d89052e3a2c0af2aa8454def53d64a0102857e6c959323f699d4fd2d56ba6"
+    },
+    "F16": {
+      "filename": "gigaam-multilingual-v2-e2e-rnnt-F16.gguf",
+      "size": 1558286752,
+      "sha256": "31552ab4eb766036f7ec3411d52d873b0072224d657ee1e59fb339f90a3399a1"
+    },
+    "F32": {
+      "filename": "gigaam-multilingual-v2-e2e-rnnt-F32.gguf",
+      "size": 3104463008,
+      "sha256": "830c0e8c77ea45bb59059d419f4cdc779ec7d6c41775394eb992af83eeb5bf0f"
     }
   },
   "previousRevisions": [],

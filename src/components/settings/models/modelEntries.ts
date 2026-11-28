@@ -102,7 +102,13 @@ export const useModelEntries = () => {
       yours,
       fits: curated.filter((e) => !facts.missing(e.model).length),
       partial: curated.filter((e) => facts.missing(e.model).length > 0),
-      experimental: available.filter(isPreview),
+      experimental: available
+        .filter(isPreview)
+        .sort(
+          (a, b) =>
+            Number(b.quant === GIGAAM_PREVIEW.quant) -
+            Number(a.quant === GIGAAM_PREVIEW.quant),
+        ),
       untested: rest.filter((e) => e.kind !== "curated").sort(byFit),
     };
   }, [entries, infos, current, facts]);
