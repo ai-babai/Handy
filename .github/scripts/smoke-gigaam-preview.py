@@ -158,7 +158,7 @@ def main(package_dir, evidence):
         binary, data_root = install(package, config, scratch)
         app_data = data_root / config["identifier"]
         os.environ["HF_HOME"] = str(scratch / "hf")
-        os.environ["RUST_LOG"] = "handy_app_lib::managers::transcription=debug"
+        os.environ["RUST_LOG"] = "warn,handy_app_lib::managers::transcription=debug,handy_app_lib::audio_toolkit=debug,transcribe_cpp=debug"
         args = ("--list-models", "--json")
         catalog = invoke(binary, "catalog-before", evidence, *args, as_json=True)
         offered, = (item for item in catalog if item["filename"] == model_file["filename"])

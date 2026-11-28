@@ -1,0 +1,29 @@
+name: macOS preview VAD diagnostic
+on:
+  push:
+    branches: [gigaam-preview-macos-diagnostic]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  packaged-smoke:
+    if: github.repository == 'ai-babai/Handy'
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v7
+        with:
+          name: handy-gigaam-preview-aarch64-apple-darwin
+          run-id: 46165679092
+          github-token: ${{ github.token }}
+          path: preview-package
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: python .github/scripts/smoke-gigaam-preview.py preview-package smoke-evidence
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: macos-package-vad-evidence
+          path: smoke-evidence/
