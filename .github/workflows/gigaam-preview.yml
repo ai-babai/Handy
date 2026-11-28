@@ -1,0 +1,37 @@
+name: Handy GigaAM Preview
+
+on:
+  push:
+    branches: [gigaam-multilingual-v2]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gigaam-preview-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    if: github.repository == 'ai-babai/Handy' && github.ref == 'refs/heads/gigaam-multilingual-v2'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: macos-26
+            target: aarch64-apple-darwin
+            args: --target aarch64-apple-darwin --bundles dmg
+          - platform: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+            args: --bundles deb
+          - platform: windows-2025
+            target: x86_64-pc-windows-msvc
+            args: --bundles nsis
+    uses: ./.github/workflows/build.yml
+    with:
+      platform: ${{ matrix.platform }}
+      target: ${{ matrix.target }}
+      build-args: ${{ matrix.args }}
+      asset-prefix: handy-gigaam-preview
+      upload-artifacts: true

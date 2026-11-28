@@ -53,8 +53,6 @@ env:
 
 jobs:
   build:
-    permissions:
-      contents: write
     runs-on: ${{ inputs.platform }}
     steps:
       # Kept for git checkout and general tooling headroom. The native
@@ -85,6 +83,8 @@ jobs:
           VERSION=$(grep -o '"version": "[^"]*"' src-tauri/tauri.conf.json | cut -d'"' -f4)
           echo "Application version from tauri.conf.json: $VERSION"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "product-name=$(jq -r .productName src-tauri/tauri.conf.json)" >> "$GITHUB_OUTPUT"
+          echo "binary-name=$(jq -r '.mainBinaryName // "handy"' src-tauri/tauri.conf.json)" >> "$GITHUB_OUTPUT"
 
       - name: Determine build profile
         id: build-profile
@@ -516,6 +516,7 @@ jobs:
           path: |
             src-tauri/target/${{ inputs.target }}/${{ steps.build-profile.outputs.profile }}/bundle/dmg/*.dmg
             src-tauri/target/${{ inputs.target }}/${{ steps.build-profile.outputs.profile }}/bundle/macos/*.app
+          if-no-files-found: error
           retention-days: 30
 
       - name: Audit Linux package runtime contents
@@ -535,6 +536,8 @@ jobs:
 
           PROFILE="${{ steps.build-profile.outputs.profile }}"
           BUNDLE_DIR="src-tauri/target/${PROFILE}/bundle"
+          PRODUCT_NAME="${{ steps.get-version.outputs.product-name }}"
+          BINARY_NAME="${{ steps.get-version.outputs.binary-name }}"
 
           require_pattern() {
             local listing="$1"
@@ -569,8 +572,8 @@ jobs:
               export VK_ICD_FILENAMES="$vulkan_icd"
             fi
             HANDY_NO_GTK_LAYER_SHELL=1 \
-            LD_LIBRARY_PATH="${root}/usr/lib/Handy:${root}/usr/lib${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}" \
-              xvfb-run -a "${root}/usr/bin/handy" --list-devices \
+            LD_LIBRARY_PATH="${root}/usr/lib/${PRODUCT_NAME}:${root}/usr/lib${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}" \
+              xvfb-run -a "${root}/usr/bin/${BINARY_NAME}" --list-devices \
                 >/tmp/handy-package-smoke.log 2>&1
             echo "${label} --list-devices smoke passed"
           }
@@ -585,9 +588,9 @@ jobs:
               fi
               listing="$(mktemp)"
               dpkg-deb -c "$deb" > "$listing"
-              require_pattern "$listing" 'usr/bin/handy$' "handy binary"
-              require_pattern "$listing" 'usr/lib/Handy/libtranscribe\.so(\.[0-9]+)+$' "transcribe runtime library (SONAME)"
-              require_pattern "$listing" 'usr/lib/Handy/libggml-cpu.*\.so' "ggml CPU backend module"
+              require_pattern "$listing" "usr/bin/${BINARY_NAME}$" "handy binary"
+              require_pattern "$listing" "usr/lib/${PRODUCT_NAME}/libtranscribe\.so(\.[0-9]+)+$" "transcribe runtime library (SONAME)"
+              require_pattern "$listing" "usr/lib/${PRODUCT_NAME}/libggml-cpu.*\.so" "ggml CPU backend module"
               # Handy's libs must stay out of the ldconfig-scanned /usr/lib
               # (issue #1639): app-private libs belong in /usr/lib/Handy only.
               # `[^/]+` excludes the Handy/ subdir, so only direct hits match.
@@ -613,8 +616,8 @@ jobs:
               listing="$(mktemp)"
               rpm -qpl "$rpm_pkg" > "$listing"
               require_pattern "$listing" '/usr/bin/handy$' "handy binary"
-              require_pattern "$listing" '/usr/lib/Handy/libtranscribe\.so(\.[0-9]+)+$' "transcribe runtime library (SONAME)"
-              require_pattern "$listing" '/usr/lib/Handy/libggml-cpu.*\.so' "ggml CPU backend module"
+              require_pattern "$listing" "/usr/lib/${PRODUCT_NAME}/libtranscribe\.so(\.[0-9]+)+$" "transcribe runtime library (SONAME)"
+              require_pattern "$listing" "/usr/lib/${PRODUCT_NAME}/libggml-cpu.*\.so" "ggml CPU backend module"
               # Same /usr/lib pollution guard as the deb audit (issue #1639).
               if grep -Eq 'usr/lib/[^/]+\.so' "$listing"; then
                 echo "ERROR: libraries installed directly into /usr/lib (issue #1639):" >&2
@@ -634,7 +637,7 @@ jobs:
               (
                 cd "$workdir"
                 ./Handy.AppImage --appimage-extract >/dev/null
-                require_path "squashfs-root/usr/bin/handy" "AppImage handy binary"
+                require_path "squashfs-root/usr/bin/${BINARY_NAME}" "AppImage handy binary"
                 # Gear Lever and other integration tools consume the root entry;
                 # appimagetool does not update the copy under usr/share/applications.
                 desktop_file="$(find squashfs-root -maxdepth 1 -type f -name '*.desktop' -print -quit)"
@@ -699,6 +702,7 @@ jobs:
             src-tauri/target/${{ steps.build-profile.outputs.profile }}/bundle/deb/*.deb
             src-tauri/target/${{ steps.build-profile.outputs.profile }}/bundle/appimage/*.AppImage
             src-tauri/target/${{ steps.build-profile.outputs.profile }}/bundle/rpm/*.rpm
+          if-no-files-found: error
           retention-days: 30
 
       # Run on Windows releases too; upload-artifacts only controls retention.
@@ -708,6 +712,7 @@ jobs:
         run: |
           $profile = "${{ steps.build-profile.outputs.profile }}"
           $target = "${{ inputs.target }}"
+          $binaryName = "${{ steps.get-version.outputs.binary-name }}.exe"
           $base = "src-tauri/target"
           if ($target -and $target -ne "x86_64-pc-windows-msvc") {
             $bundleBase = Join-Path $base (Join-Path $target (Join-Path $profile "bundle"))
@@ -742,9 +747,9 @@ jobs:
           function Assert-PackageContents {
             param([string]$Root, [string]$Label)
 
-            $handy = Get-ChildItem $Root -Filter "handy.exe" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+            $handy = Get-ChildItem $Root -Filter $binaryName -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
             if (-not $handy) {
-              throw "$Label package is missing handy.exe"
+              throw "$Label package is missing $binaryName"
             }
             foreach ($dll in $stagedDlls) {
               if (-not (Get-ChildItem $Root -Filter $dll.Name -Recurse -ErrorAction SilentlyContinue)) {
@@ -782,6 +787,8 @@ jobs:
             Remove-Item -Recurse -Force $installDir
           }
 
+          if (!(Test-Path (Join-Path $bundleBase "msi"))) { exit 0 }
+
           # Administrative install extracts the MSI payload without elevation.
           $msiPackages = Get-ChildItem (Join-Path $bundleBase "msi") -Filter "*.msi" -ErrorAction SilentlyContinue
           if (-not $msiPackages) {
@@ -812,4 +819,5 @@ jobs:
           path: |
             src-tauri/target/${{ inputs.target != '' && inputs.target != 'x86_64-pc-windows-msvc' && format('{0}/{1}', inputs.target, steps.build-profile.outputs.profile) || steps.build-profile.outputs.profile }}/bundle/msi/*.msi
             src-tauri/target/${{ inputs.target != '' && inputs.target != 'x86_64-pc-windows-msvc' && format('{0}/{1}', inputs.target, steps.build-profile.outputs.profile) || steps.build-profile.outputs.profile }}/bundle/nsis/*.exe
+          if-no-files-found: error
           retention-days: 30
