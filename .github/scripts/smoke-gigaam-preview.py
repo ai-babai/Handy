@@ -28,6 +28,10 @@ def install(package, config, scratch):
             bundle, = mount.glob("*.app")
             installed = scratch / bundle.name
             run("ditto", bundle, installed)
+            vad = Path("Contents/Resources/resources/models/silero-vad-v6.2-F32.gguf")
+            vad_size = (bundle / vad).stat().st_size
+            assert vad_size > 0 and (installed / vad).stat().st_size == vad_size
+            print(f"Installed bundled Silero VAD at {installed / vad} ({vad_size} bytes)")
         finally:
             run("hdiutil", "detach", mount)
         run("codesign", "--verify", "--deep", "--strict", installed)
@@ -154,7 +158,9 @@ def main(package_dir, evidence):
     (evidence / "SHA256SUMS").write_text(f"{package_hash}  {package.name}\n", encoding="utf-8")
 
     with TemporaryDirectory(prefix="handy-smoke-") as tmp:
-        scratch = Path(tmp)
+        # Tauri rejects symlinked executable paths on macOS. TMPDIR can use
+        # the /var -> /private/var alias on a hosted runner.
+        scratch = Path(tmp).resolve()
         binary, data_root = install(package, config, scratch)
         app_data = data_root / config["identifier"]
         os.environ["HF_HOME"] = str(scratch / "hf")
