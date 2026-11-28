@@ -1,6 +1,7 @@
 import type { TFunction } from "i18next";
 import { catalog } from "@handy-computer/models";
 import type { ModelInfo } from "@/bindings";
+import { GIGAAM_PREVIEW } from "@/lib/models/catalog";
 import { repoIdOf } from "@/lib/models/retired";
 import {
   getTranslatedModelDescription,
@@ -21,7 +22,7 @@ const quantOf = (filename: string): string | null => {
 };
 
 const CATALOG_BY_REPO = new Map(
-  catalog.models
+  [...catalog.models, GIGAAM_PREVIEW]
     .filter((m) => m.role === "asr")
     .map((m) => [m.repository, m] as const),
 );

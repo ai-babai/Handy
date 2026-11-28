@@ -1,0 +1,172 @@
+"""Install a packaged preview and exercise its catalog, downloader and ASR."""
+
+import hashlib
+import json
+import os
+import platform
+import re
+import struct
+import subprocess
+import sys
+import urllib.request
+import wave
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+
+def run(*args, **kwargs):
+    return subprocess.run(args, check=True, timeout=900, **kwargs)
+
+
+def install(package, config, scratch):
+    binary_name = config["mainBinaryName"]
+    if sys.platform == "darwin":
+        mount = scratch / "mount"
+        mount.mkdir()
+        run("hdiutil", "attach", "-readonly", "-nobrowse", "-mountpoint", mount, package)
+        try:
+            bundle, = mount.glob("*.app")
+            installed = scratch / bundle.name
+            run("ditto", bundle, installed)
+        finally:
+            run("hdiutil", "detach", mount)
+        run("codesign", "--verify", "--deep", "--strict", installed)
+        binary = installed / "Contents" / "MacOS" / binary_name
+        assert run("lipo", "-archs", binary, capture_output=True, text=True).stdout.strip() == "arm64"
+        return [binary], Path.home() / "Library" / "Application Support"
+
+    if sys.platform == "linux":
+        assert run("dpkg-deb", "-f", package, "Architecture", capture_output=True, text=True).stdout.strip() == "amd64"
+        run("sudo", "apt-get", "update")
+        run("sudo", "apt-get", "install", "-y", "xvfb", "xauth", package)
+        os.environ["XDG_DATA_HOME"] = str(scratch / "app-data")
+        os.environ["HANDY_NO_GTK_LAYER_SHELL"] = "1"
+        return ["xvfb-run", "-a", Path("/usr/bin") / binary_name], Path(os.environ["XDG_DATA_HOME"])
+
+    installed = scratch / "installed"
+    run(package, "/S", f"/D={installed}")
+    binary = installed / f"{binary_name}.exe"
+    with binary.open("rb") as executable:
+        executable.seek(0x3C)
+        header_offset, = struct.unpack("<I", executable.read(4))
+        executable.seek(header_offset)
+        assert executable.read(6) == b"PE\0\0\x64\x86"
+    assert (installed / "msvcp140.dll").is_file()
+    return [binary], Path(os.environ["APPDATA"])
+
+
+def invoke(binary, label, evidence, *args, as_json=False):
+    result = subprocess.run(
+        [*binary, *args], capture_output=True, encoding="utf-8", errors="replace", timeout=900,
+    )
+    (evidence / f"{label}.stderr.txt").write_text(result.stderr, encoding="utf-8")
+    (evidence / f"{label}.stdout.txt").write_text(result.stdout, encoding="utf-8")
+    if result.returncode:
+        print(result.stderr)
+        print(result.stdout)
+        result.check_returncode()
+    if as_json:
+        return json.loads(result.stdout)
+
+
+def check_long_form(binary, model_id, settings, scratch, evidence):
+    with wave.open(str(scratch / "ru-short.wav"), "rb") as file:
+        params = file.getparams()
+        russian = file.readframes(file.getnframes())
+    with wave.open(str(scratch / "jfk.wav"), "rb") as file:
+        english = file.readframes(file.getnframes())
+
+    mixed = scratch / "mixed-long.wav"
+    pause = bytes(params.framerate * params.sampwidth)
+    with wave.open(str(mixed), "wb") as file:
+        file.setparams(params)
+        file.writeframes((russian + pause) * 10 + english)
+
+    saved = json.loads(settings.read_text(encoding="utf-8"))
+    saved["settings"]["selected_language"] = "auto"
+    settings.write_text(json.dumps(saved), encoding="utf-8")
+    result = invoke(
+        binary, "mixed-long", evidence,
+        "--transcribe-file", mixed, "--model", model_id, "--json",
+        as_json=True,
+    )
+    text = result["text"].casefold()
+    assert result["audio_secs"] > 120, result
+    log = (evidence / "mixed-long.stderr.txt").read_text(encoding="utf-8")
+    chunks = re.search(r"Decoded ([\d.]+)s of audio in (\d+) chunks", log)
+    assert chunks and int(chunks[2]) >= 4, log
+    russian_hits = text.count("обязательств")
+    english_tail = "country" in text[-240:]
+    print(
+        f"Long-form Auto: {chunks[1]}s in {chunks[2]} chunks, "
+        f"Russian anchor {russian_hits}/10, English tail present: {english_tail}."
+    )
+
+
+def main(package_dir, evidence):
+    config = json.loads(Path("src-tauri/tauri.conf.json").read_text(encoding="utf-8"))
+    model = json.loads(Path("src-tauri/src/catalog/gigaam-preview.json").read_text(encoding="utf-8"))
+    model_file = model["files"][model["quant"]]
+    model_id = f"{model['repository']}/{model_file['filename']}"
+    extension = {"darwin": "dmg", "linux": "deb", "win32": "exe"}[sys.platform]
+    package, = package_dir.resolve().rglob(f"*.{extension}")
+    evidence.mkdir(exist_ok=True)
+    with package.open("rb") as file:
+        package_hash = hashlib.file_digest(file, "sha256").hexdigest()
+    (evidence / "SHA256SUMS").write_text(f"{package_hash}  {package.name}\n", encoding="utf-8")
+
+    with TemporaryDirectory(prefix="handy-smoke-") as tmp:
+        scratch = Path(tmp)
+        binary, data_root = install(package, config, scratch)
+        app_data = data_root / config["identifier"]
+        os.environ["HF_HOME"] = str(scratch / "hf")
+        os.environ["RUST_LOG"] = "handy_app_lib::managers::transcription=debug"
+        args = ("--list-models", "--json")
+        catalog = invoke(binary, "catalog-before", evidence, *args, as_json=True)
+        offered, = (item for item in catalog if item["filename"] == model_file["filename"])
+        assert offered["id"] == model_id and not offered["is_downloaded"]
+        assert "Experimental" in offered["name"]
+        assert offered["source"] == {
+            "HuggingFace": {"repo_id": model["repository"], "revision": model["revision"]},
+        }
+        assert offered["supported_languages"] == model["languages"]
+        assert offered["supports_language_selection"] and not offered["is_custom"]
+
+        invoke(binary, "download", evidence, "--download-model", model_id)
+        artifact = app_data / "models" / model_file["filename"]
+        assert artifact.stat().st_size == model_file["size"]
+        with artifact.open("rb") as file:
+            assert hashlib.file_digest(file, "sha256").hexdigest() == model_file["sha256"]
+        catalog = invoke(binary, "catalog-after", evidence, *args, as_json=True)
+        installed, = (item for item in catalog if item["filename"] == model_file["filename"])
+        assert installed["id"] == model_id and installed["is_downloaded"]
+
+        # Real human speech. Sample provenance is in the pinned transcribe.cpp samples/README.md.
+        base = "https://raw.githubusercontent.com/handy-computer/transcribe.cpp/4a4e08f99c62ae1036551c259477fe4f3127f092/samples"
+        settings = app_data / "settings_store.json"
+        for language, sample, expected_words in (
+            ("auto", "ru-short.wav", ("обязательств", "ответственност", "возможност")),
+            ("en", "jfk.wav", ("country", "americans", "ask")),
+        ):
+            wav = scratch / sample
+            urllib.request.urlretrieve(f"{base}/{sample}", wav)
+            saved = json.loads(settings.read_text(encoding="utf-8")) if settings.exists() else {}
+            saved.setdefault("settings", {})["selected_language"] = language
+            settings.write_text(json.dumps(saved), encoding="utf-8")
+            result = invoke(
+                binary, language, evidence,
+                "--transcribe-file", wav, "--model", model_id, "--json",
+                as_json=True,
+            )
+            assert result["model"] == model_id and result["bound_backend"]
+            text = result["text"].casefold()
+            assert sum(word in text for word in expected_words) >= 2, result
+            logger = (evidence / f"{language}.stderr.txt").read_text(encoding="utf-8")
+            hint = "None" if language == "auto" else f'Some("{language}")'
+            assert re.search(rf"transcribe-cpp run: .*language={re.escape(hint)}[, ]", logger), logger
+            print(f"{platform.platform()} {language}: {result['text']}")
+        check_long_form(binary, model_id, settings, scratch, evidence)
+
+
+if __name__ == "__main__":
+    main(*(Path(arg) for arg in sys.argv[1:]))

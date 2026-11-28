@@ -52,6 +52,10 @@ pub struct CliArgs {
     #[arg(long)]
     pub list_devices: bool,
 
+    /// Download a model through Handy's model manager and exit.
+    #[arg(long, value_name = "MODEL_ID")]
+    pub download_model: Option<String>,
+
     /// List the available models (with ids) and exit. Pass an id to --model.
     /// Honors --json for machine-readable output.
     #[arg(long)]

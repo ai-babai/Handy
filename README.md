@@ -1,5 +1,17 @@
 # Handy
 
+> **Independent GigaAM preview by Maksim Popkov (ai-babai).** Apple Silicon,
+> Linux x64 and Windows x64 installers are available as
+> [GitHub Actions artifacts](https://github.com/ai-babai/Handy/actions/workflows/gigaam-preview.yml).
+> On first launch, open **Show all** on the model step, or open **Models** in
+> Settings. Choose **GigaAM Multilingual v2 (Experimental)** to download Q8_0.
+> Auto runs the model directly without a language hint or a separate language
+> detector. A language selection sends one of the 21 supported hints.
+> In mixed-language speech the model can omit words or a language span,
+> including in long recordings split into chunks.
+> The preview uses manual installation and updates. macOS bundles are ad-hoc
+> signed and Windows installers are unsigned.
+
 [![Discord](https://img.shields.io/badge/Discord-%235865F2.svg?style=for-the-badge&logo=discord&logoColor=white)](https://discord.com/invite/WVBeWsNXK4)
 
 **A free, open source, and extensible speech-to-text application that works completely offline.**

@@ -460,12 +460,19 @@ mod headless_guard_tests {
     }
 }
 
-/// Headless one-shot transcription for the `--transcribe-file` / `--list-devices`
-/// path. Drives the same `TranscriptionManager::transcribe` the app uses; no
-/// mic, no VAD, no download. Returns a process exit code (0 ok, 1 runtime
-/// failure, 2 bad input/usage).
+/// Run one-shot model and transcription commands without opening the mic.
+/// File transcription uses the same batch path as the app. Returns a process
+/// exit code (0 ok, 1 runtime failure, 2 bad input/usage).
 fn run_headless_transcription(app: &AppHandle, args: &CliArgs) -> i32 {
     use std::time::Instant;
+
+    if let Some(id) = args.download_model.as_deref() {
+        let models = app.state::<Arc<ModelManager>>();
+        if let Err(e) = tauri::async_runtime::block_on(models.download_model(id)) {
+            eprintln!("error: download_model('{id}') failed: {e:#}");
+            return 1;
+        }
+    }
 
     // --list-devices: print registered compute devices (with indices) and exit.
     // Useful on multi-GPU machines to discover the index for --device-index.
@@ -844,8 +851,10 @@ pub fn run(cli_args: CliArgs) {
 
     // The headless path must run as its own instance (see the single-instance
     // note below), not forward to an already-running app.
-    let headless_mode =
-        cli_args.transcribe_file.is_some() || cli_args.list_devices || cli_args.list_models;
+    let headless_mode = cli_args.transcribe_file.is_some()
+        || cli_args.download_model.is_some()
+        || cli_args.list_devices
+        || cli_args.list_models;
 
     #[allow(unused_mut)]
     let mut builder = tauri::Builder::default()

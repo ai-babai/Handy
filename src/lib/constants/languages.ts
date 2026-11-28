@@ -3,6 +3,7 @@
  * one spelling per language (no/nb → nb), compared and saved as is.
  */
 import { catalog, languageIdentity } from "@handy-computer/models";
+import gigaamPreview from "../../../src-tauri/src/catalog/gigaam-preview.json";
 
 /** `native` is the endonym, never translated. UI names: `languageName`. */
 export interface Language {
@@ -12,16 +13,26 @@ export interface Language {
 
 // Intl names "nb" Norwegian Bokmål; people say Norwegian.
 const NAME_CODES: Record<string, string> = { nb: "no" };
+const BASHKIR_NAMES: Record<string, string> = {
+  ba: "башҡорт теле",
+  ru: "башкирский",
+};
 
 /** A language's name in the UI language ("Chinese", "Chinesisch"). */
 export const languageName = (code: string, uiLanguage: string): string => {
+  // Some desktop webviews have no Bashkir display name in their ICU data.
+  const fallback =
+    code === "ba"
+      ? (BASHKIR_NAMES[uiLanguage.split("-")[0]] ?? "Bashkir")
+      : code;
   try {
     const names = new Intl.DisplayNames([uiLanguage, "en"], {
       type: "language",
+      fallback: "none",
     });
-    return names.of(NAME_CODES[code] ?? code) ?? code;
+    return names.of(NAME_CODES[code] ?? code) ?? fallback;
   } catch {
-    return code;
+    return fallback;
   }
 };
 
@@ -46,7 +57,9 @@ const endonym = (code: string): string => {
 
 // How many of the catalog's speech models hear each language.
 const SUPPORT = new Map<string, number>();
-for (const model of catalog.models.filter((m) => m.role === "asr"))
+for (const model of [...catalog.models, gigaamPreview].filter(
+  (m) => m.role === "asr",
+))
   for (const code of new Set(model.languages.map(languageIdentity)))
     SUPPORT.set(code, (SUPPORT.get(code) ?? 0) + 1);
 

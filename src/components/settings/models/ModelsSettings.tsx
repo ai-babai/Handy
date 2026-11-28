@@ -83,6 +83,12 @@ export const ModelsSettings: React.FC<ModelsSettingsProps> = ({
     </button>
   );
 
+  const experimental: TableSection = {
+    key: "experimental",
+    label: t("settings.advanced.groups.experimental"),
+    rows: keep(lists.experimental),
+  };
+
   const sections: TableSection[] = searching
     ? [
         {
@@ -100,6 +106,7 @@ export const ModelsSettings: React.FC<ModelsSettingsProps> = ({
           label: t("modelTable.missingLanguage"),
           rows: keep(lists.partial),
         },
+        experimental,
         {
           key: "untested",
           label: t("settings.models.sections.untested"),
@@ -133,6 +140,7 @@ export const ModelsSettings: React.FC<ModelsSettingsProps> = ({
           label: t("modelTable.missingLanguage"),
           rows: lists.partial,
         },
+        experimental,
       ];
 
   return (

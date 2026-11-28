@@ -314,10 +314,41 @@ static ROOT: Lazy<CatalogRoot> = Lazy::new(|| {
     root
 });
 
+// Keep the downstream model separate from the synchronized upstream catalog.
+static GIGAAM_PREVIEW: Lazy<CatalogModel> = Lazy::new(|| {
+    serde_json::from_str(include_str!("gigaam-preview.json"))
+        .expect("bundled GigaAM preview entry is valid")
+});
+
+pub(crate) fn is_gigaam_preview(source: &ModelSource) -> bool {
+    matches!(source, ModelSource::HuggingFace { repo_id, .. } if repo_id == &GIGAAM_PREVIEW.repository)
+}
+
+/// Download straight from the pinned HF revision with Handy's resumable,
+/// SHA-256-verifying HTTP path.
+pub(crate) fn gigaam_preview_download(filename: &str) -> Option<MirrorFile> {
+    let model = &*GIGAAM_PREVIEW;
+    let file = model
+        .files
+        .values()
+        .find(|file| file.filename == filename)?;
+    Some(MirrorFile {
+        url: format!(
+            "https://huggingface.co/{}/resolve/{}/{}",
+            model.repository, model.revision, file.filename
+        ),
+        sha256: file.sha256.clone(),
+        size_bytes: file.size,
+    })
+}
+
 /// Transcription models: the only role Handy can load. Language ID, VAD and
 /// diarization models are published alongside them but produce no text.
 fn transcription_models() -> impl Iterator<Item = &'static CatalogModel> {
-    ROOT.models.iter().filter(|m| m.role == "asr")
+    ROOT.models
+        .iter()
+        .chain(std::iter::once(&*GIGAAM_PREVIEW))
+        .filter(|m| m.role == "asr")
 }
 
 /// Every language a transcription model in the catalog hears, as identities:

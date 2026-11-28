@@ -14,6 +14,7 @@ import {
   toTableModel,
 } from "@/components/shared/modelTable/tableModel";
 import { suggestedLanguages } from "@/lib/utils/languageSuggestions";
+import { GIGAAM_PREVIEW } from "@/lib/models/catalog";
 
 /** A model on the page: the table's own shape. */
 export type Entry = TableModel;
@@ -31,6 +32,8 @@ export interface Lists {
   fits: Entry[];
   /** Curated, not on disk, missing one of your languages. */
   partial: Entry[];
+  /** Downstream preview available for download. */
+  experimental: Entry[];
   /** Not curated, not on disk: only found by searching. */
   untested: Entry[];
 }
@@ -91,12 +94,15 @@ export const useModelEntries = () => {
           KIND_ORDER[a.kind] - KIND_ORDER[b.kind] ||
           byFit(a, b),
       );
-    const rest = entries.filter((e) => !onDisk(e));
+    const available = entries.filter((e) => !onDisk(e));
+    const isPreview = (e: Entry) => e.model?.id === GIGAAM_PREVIEW.id;
+    const rest = available.filter((e) => !isPreview(e));
     const curated = rest.filter((e) => e.kind === "curated").sort(byFit);
     return {
       yours,
       fits: curated.filter((e) => !facts.missing(e.model).length),
       partial: curated.filter((e) => facts.missing(e.model).length > 0),
+      experimental: available.filter(isPreview),
       untested: rest.filter((e) => e.kind !== "curated").sort(byFit),
     };
   }, [entries, infos, current, facts]);

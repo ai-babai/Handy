@@ -47,6 +47,10 @@ on:
         required: false
         type: boolean
         default: false
+      smoke-preview:
+        required: false
+        type: boolean
+        default: false
 
 env:
   TSC_VERSION: "0.9.0"
@@ -586,7 +590,10 @@ jobs:
             HANDY_NO_GTK_LAYER_SHELL=1 \
             LD_LIBRARY_PATH="${root}/usr/lib/${PRODUCT_NAME}:${root}/usr/lib${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}" \
               xvfb-run -a "${root}/usr/bin/${BINARY_NAME}" --list-devices \
-                >/tmp/handy-package-smoke.log 2>&1
+                >/tmp/handy-package-smoke.log 2>&1 || {
+                  cat /tmp/handy-package-smoke.log >&2
+                  return 1
+                }
             echo "${label} --list-devices smoke passed"
           }
 
@@ -833,3 +840,29 @@ jobs:
             src-tauri/target/${{ inputs.target != '' && inputs.target != 'x86_64-pc-windows-msvc' && format('{0}/{1}', inputs.target, steps.build-profile.outputs.profile) || steps.build-profile.outputs.profile }}/bundle/nsis/*.exe
           if-no-files-found: error
           retention-days: 30
+
+
+  smoke-preview:
+    if: inputs.smoke-preview
+    needs: build
+    runs-on: ${{ inputs.platform }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          repository: ${{ inputs.repository }}
+          ref: ${{ inputs.ref }}
+      - uses: actions/download-artifact@v7
+        with:
+          name: ${{ format('{0}-{1}{2}', inputs.asset-prefix, contains(inputs.platform, 'ubuntu') && format('{0}-', inputs.platform) || '', inputs.target) }}
+          path: preview-package
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Verify and transcribe using the installed package
+        run: python .github/scripts/smoke-gigaam-preview.py preview-package smoke-evidence
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: smoke-${{ inputs.platform }}
+          path: smoke-evidence/

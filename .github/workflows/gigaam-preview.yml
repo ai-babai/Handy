@@ -21,13 +21,13 @@ jobs:
         include:
           - platform: macos-26
             target: aarch64-apple-darwin
-            args: --target aarch64-apple-darwin --bundles dmg
+            args: --target aarch64-apple-darwin --bundles dmg -- --locked
           - platform: ubuntu-22.04
             target: x86_64-unknown-linux-gnu
-            args: --bundles deb
+            args: --bundles deb -- --locked
           - platform: windows-2025
             target: x86_64-pc-windows-msvc
-            args: --bundles nsis
+            args: --bundles nsis -- --locked
     uses: ./.github/workflows/build.yml
     with:
       platform: ${{ matrix.platform }}
@@ -35,3 +35,5 @@ jobs:
       build-args: ${{ matrix.args }}
       asset-prefix: handy-gigaam-preview
       upload-artifacts: true
+      ref: ${{ github.sha }}
+      smoke-preview: true

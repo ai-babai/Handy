@@ -1,0 +1,50 @@
+{
+  "id": "gigaam-multilingual-v2",
+  "name": "GigaAM Multilingual v2 (Experimental)",
+  "description": "On-device multilingual speech recognition with Auto and 21 language hints.",
+  "repository": "ai-babai/gigaam-multilingual-v2-gguf",
+  "revision": "5a036812b9263d9206dcea6d37ca0c4524df1888",
+  "family": "gigaam",
+  "languages": [
+    "ru",
+    "en",
+    "kk",
+    "ky",
+    "uz",
+    "be",
+    "fr",
+    "es",
+    "ba",
+    "ka",
+    "hy",
+    "ro",
+    "tk",
+    "az",
+    "tg",
+    "de",
+    "it",
+    "nl",
+    "pl",
+    "pt",
+    "tt"
+  ],
+  "capabilities": {
+    "streaming": false,
+    "translate": false,
+    "languageDetection": false,
+    "timestamps": false
+  },
+  "quant": "Q8_0",
+  "role": "asr",
+  "files": {
+    "Q8_0": {
+      "filename": "gigaam-multilingual-v2-e2e-rnnt-Q8_0.gguf",
+      "size": 833516640,
+      "sha256": "c94f7a8c89cd168deb9b29bdd53a8577142faecbc522cedf8bf7a117d85ad34e"
+    }
+  },
+  "previousRevisions": [],
+  "license": "mit",
+  "parameters": "776M",
+  "curated": false
+}

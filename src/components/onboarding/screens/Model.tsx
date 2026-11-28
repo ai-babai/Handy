@@ -36,7 +36,12 @@ import { OnboardingShell, ScreenHeader, ScreenMain } from "../OnboardingShell";
 import { useOnboardingStore } from "../onboardingStore";
 import { useDownloadWords } from "../DownloadStatus";
 import { languageName } from "@/lib/constants/languages";
-import type { CatalogModel, ModelRow, PickRole } from "@/lib/models/catalog";
+import {
+  GIGAAM_PREVIEW,
+  type CatalogModel,
+  type ModelRow,
+  type PickRole,
+} from "@/lib/models/catalog";
 import type { useOnboardingModels } from "../useOnboardingModels";
 import { moveModels } from "./modelTransitions";
 import "./modelTransitions.css";
@@ -97,7 +102,8 @@ export const Model: React.FC<ModelProps> = ({
     m.capabilities[CAPABILITIES[c].flag];
   const previews = (m: CatalogModel) => has(m, "preview");
   const pick = picks.find((p) => p.role === "pick") ?? picks[0];
-  const selectedId = modelId ?? downloadId ?? pick?.model.id ?? null;
+  const suggested = pick?.model ?? offered[0];
+  const selectedId = modelId ?? downloadId ?? suggested?.id ?? null;
   const isPick = (id: string | null) =>
     !!id && picks.some((p) => p.model.id === id);
   // A model picked from the full list stays as a fourth card unless a pick.
@@ -191,8 +197,9 @@ export const Model: React.FC<ModelProps> = ({
     // open() is stable enough for a listener re-added with showAll
   }, [showAll]);
 
-  if (!pick || !selectedId) return null;
-  const selected = byId.get(selectedId) ?? pick.model;
+  if (!selectedId) return null;
+  const selected = byId.get(selectedId) ?? suggested;
+  if (!selected) return null;
 
   /* ---------------- the download ---------------- */
 
@@ -564,7 +571,12 @@ export const Model: React.FC<ModelProps> = ({
 
   /* ---------------- every model ---------------- */
 
-  const kept = (rows: ModelRow[]) => entriesFor(rows).filter(matches);
+  const isExperimental = (row: ModelRow) => row.model.id === GIGAAM_PREVIEW.id;
+  const kept = (rows: ModelRow[]) =>
+    entriesFor(rows.filter((row) => !isExperimental(row))).filter(matches);
+  const experimental = [...groups.others, ...groups.partial].filter(
+    isExperimental,
+  );
   // Picks, then the rest by value; models missing a language last.
   const sections: TableSection[] = [
     {
@@ -576,6 +588,11 @@ export const Model: React.FC<ModelProps> = ({
       key: "partial",
       label: t("modelTable.missingLanguage"),
       rows: kept(groups.partial),
+    },
+    {
+      key: "experimental",
+      label: t("settings.advanced.groups.experimental"),
+      rows: entriesFor(experimental).filter(matches),
     },
   ].filter((s) => s.rows.length);
 

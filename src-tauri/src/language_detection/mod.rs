@@ -36,10 +36,26 @@ fn model_languages(model: Option<&ModelInfo>, streaming: bool) -> ModelLanguages
     }
 }
 
+/// GigaAM v2 has a multilingual no-hint mode without a language label.
+fn gigaam_auto(settings: &AppSettings, model: Option<&ModelInfo>) -> bool {
+    model.is_some_and(|model| {
+        crate::catalog::is_gigaam_preview(&model.source)
+            && (settings.selected_language == "auto"
+                || crate::managers::model::supported_code(
+                    &settings.selected_language,
+                    &model.supported_languages,
+                )
+                .is_none())
+    })
+}
+
 /// How a transcription on `model` picks its language (`None`: a model the
 /// registry doesn't know). Computed fresh each time and never written back
 /// to settings, so the persisted intent survives switching models and back.
 pub fn plan_for(settings: &AppSettings, model: Option<&ModelInfo>, streaming: bool) -> Plan {
+    if gigaam_auto(settings, model) {
+        return Plan::Native;
+    }
     policy::plan(
         &settings.selected_language,
         &settings.spoken_languages,
@@ -55,6 +71,9 @@ pub fn status_for(
     model: Option<&ModelInfo>,
     detector_ready: bool,
 ) -> LanguageStatus {
+    if gigaam_auto(settings, model) {
+        return LanguageStatus::Auto;
+    }
     policy::status(
         &settings.selected_language,
         &settings.spoken_languages,

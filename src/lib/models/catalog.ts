@@ -10,11 +10,17 @@ import {
   type CatalogModel,
   type MachineTier,
 } from "@handy-computer/models";
+import gigaamPreview from "../../../src-tauri/src/catalog/gigaam-preview.json";
 import type { GradeLetter } from "@/components/shared/GradeChip";
 
 export type { CatalogModel, MachineTier };
 
 const M = catalog.methodology;
+
+export const GIGAAM_PREVIEW: CatalogModel = {
+  ...gigaamPreview,
+  role: "asr",
+};
 
 /** Curated speech models. */
 export const CURATED_ASR: CatalogModel[] = catalog.curatedModels.filter(

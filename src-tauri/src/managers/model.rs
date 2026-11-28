@@ -1889,7 +1889,21 @@ impl ModelManager {
             }
         }
 
-        if !model_present {
+        if !model_present && crate::catalog::is_gigaam_preview(&model_info.source) {
+            let source = crate::catalog::gigaam_preview_download(&filename)
+                .ok_or_else(|| anyhow::anyhow!("No pinned GigaAM artifact for {filename}"))?;
+            if !self
+                .download_from_mirror(
+                    &ProgressTarget::own(&model_id),
+                    &filename,
+                    &source,
+                    cancel_token,
+                )
+                .await?
+            {
+                return Ok(());
+            }
+        } else if !model_present {
             let transfer = FileTransfer {
                 label: &model_id,
                 repo_id: &repo_id,
@@ -1921,6 +1935,9 @@ impl ModelManager {
         &self,
         model: &ModelInfo,
     ) -> Option<&'static crate::catalog::LanguageDetectorFile> {
+        if crate::catalog::is_gigaam_preview(&model.source) {
+            return None;
+        }
         let languages = crate::language_detection::policy::ModelLanguages {
             languages: &model.supported_languages,
             detects: model.supports_language_detection,
